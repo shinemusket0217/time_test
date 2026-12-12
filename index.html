@@ -23,13 +23,49 @@
     font-size: 1rem;
     line-height: 1.5;
     transition: background-color 1.2s ease, color 1.2s ease;
-    display: flex;
-    flex-direction: column;
     min-height: 100vh;
     padding: clamp(1.25rem, 4vw, 3.5rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+  }
+  body.has-photo { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .photo {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .photo[hidden] { display: none; }
+  .photo img {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    object-fit: cover;
+    border-radius: 4px;
+    transition: opacity .6s ease;
+  }
+  .photo img.loading { opacity: 0; }
+  .photo figcaption {
+    margin-top: .6rem;
+    font-size: .8125rem;
+    color: var(--ink-soft);
+  }
+  .photo a { color: inherit; }
+  .photo a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  @media (max-width: 900px) {
+    body.has-photo { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .photo img { flex: none; aspect-ratio: 16 / 9; }
   }
   @media (prefers-reduced-motion: reduce) {
-    body { transition: none; }
+    body, .photo img { transition: none; }
   }
 
   h1 {
@@ -106,6 +142,7 @@
 </style>
 </head>
 <body>
+<div class="content">
   <h1>지금 그곳은 몇 시</h1>
   <ul class="places" id="places" aria-label="도시 선택"></ul>
 
@@ -116,6 +153,12 @@
       <p id="diff"></p>
     </div>
   </main>
+</div>
+
+<figure class="photo" id="photo" hidden>
+  <img id="photo-img" alt="">
+  <figcaption id="photo-credit"></figcaption>
+</figure>
 
 <script>
   const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -127,6 +170,39 @@
     { name: "로스앤젤레스", tz: "America/Los_Angeles" },
     { name: "호놀룰루", tz: "Pacific/Honolulu" },
   ];
+
+  // Photos by time zone. Credit links go to each file's Wikimedia Commons page.
+  const PHOTOS = {
+    "Asia/Seoul": {
+      src: "photos/seoul.jpg", alt: "한강 너머로 보이는 여의도 63빌딩과 서울 스카이라인",
+      license: "CC0", page: "https://commons.wikimedia.org/wiki/File:Han_River_Seoul_skyline_Pixabay_1214950.jpg",
+    },
+    "America/Denver": {
+      src: "photos/denver.jpg", alt: "시티파크 골프장 너머로 보이는 덴버 도심과 눈 덮인 산",
+      license: "CC BY 2.0", page: "https://commons.wikimedia.org/wiki/File:Mount_Evans_and_Denver_skyline_from_City_Park_Golf_Course.jpg",
+    },
+    "Pacific/Honolulu": {
+      src: "photos/honolulu.jpg", alt: "밤의 와이키키 해변과 불 켜진 호텔들",
+      license: "CC BY 3.0", page: "https://commons.wikimedia.org/wiki/File:Waikiki,_Honolulu_-_panoramio.jpg",
+    },
+  };
+  let shownPhoto = null;
+  function showPhoto(tz) {
+    const ph = PHOTOS[tz] || null;
+    if (ph === shownPhoto) return;
+    shownPhoto = ph;
+    const fig = document.getElementById("photo");
+    const img = document.getElementById("photo-img");
+    fig.hidden = !ph;
+    document.body.classList.toggle("has-photo", !!ph);
+    if (!ph) return;
+    img.classList.add("loading");
+    img.onload = () => img.classList.remove("loading");
+    img.src = ph.src;
+    img.alt = ph.alt;
+    document.getElementById("photo-credit").innerHTML =
+      `사진 출처: <a href="${ph.page}" target="_blank" rel="noopener">Wikimedia Commons</a> (${ph.license})`;
+  }
 
   // Sky color over a day: [hour, hex]
   const SKY = [
@@ -198,6 +274,7 @@
 
     const p = PLACES[selected];
     const q = parts(p.tz, now);
+    showPhoto(p.tz);
     document.getElementById("clock").innerHTML =
       `${q.hour}:${q.minute}<span class="sec">${q.second}</span>`;
     document.getElementById("date").textContent = now.toLocaleDateString("ko-KR", {
